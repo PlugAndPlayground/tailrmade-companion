@@ -19,6 +19,8 @@ use std::{
 };
 
 const KEYCHAIN_SERVICE: &str = "app.tailrmade.companion";
+const CUSTOM_AI_URL: &str = "CUSTOM_AI_URL";
+const CUSTOM_AI_API_KEY: &str = "CUSTOM_AI_API_KEY";
 
 pub struct KnownKey {
     pub name: &'static str,
@@ -172,6 +174,10 @@ pub fn lookup(name: &str) -> Option<(String, Source)> {
     if let Some(value) = keychain_get(name).filter(|v| !v.trim().is_empty()) {
         return Some((value, Source::Keychain));
     }
+    // The custom AI credential from .env is only sent to its configured endpoint.
+    if name == CUSTOM_AI_API_KEY {
+        return None;
+    }
     let store = store().read().unwrap();
     store.env_files.iter().find_map(|file| {
         file.values.get(name).map(|value| {
@@ -187,6 +193,17 @@ pub fn lookup(name: &str) -> Option<(String, Source)> {
 
 pub fn get(name: &str) -> Option<String> {
     lookup(name).map(|(value, _)| value)
+}
+
+pub fn custom_ai_config() -> Option<(String, Option<String>)> {
+    store().read().unwrap().env_files.iter().find_map(|file| {
+        let url = file.values.get(CUSTOM_AI_URL)?.clone();
+        let key = file
+            .values
+            .get(CUSTOM_AI_API_KEY)
+            .map(|value| value.trim().to_owned());
+        Some((url, key))
+    })
 }
 
 pub fn valid_name(name: &str) -> bool {

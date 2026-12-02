@@ -95,7 +95,9 @@ pub fn init() {
 # OPENAI_API_KEY=\n\
 # GEMINI_API_KEY=\n\
 # DEEPSEEK_API_KEY=\n\
-# MOONSHOT_API_KEY=\n";
+# MOONSHOT_API_KEY=\n\
+# CUSTOM_AI_URL=http://localhost:11434/v1/chat/completions\n\
+# CUSTOM_AI_API_KEY=\n";
         if write_private(&env_path, template).is_ok() {
             tracing::info!(path = %env_path.display(), "Created .env template");
         }

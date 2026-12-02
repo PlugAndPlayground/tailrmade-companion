@@ -49,6 +49,17 @@ Lookup order for a key:
 
 `$TM_KEY{NAME}` never reads arbitrary environment variables such as `HOME`.
 
+## Custom AI endpoint
+
+Set `CUSTOM_AI_URL` and the optional `CUSTOM_AI_API_KEY` together in the Companion's `.env` file, then restart the Companion. Leave the key blank for a local server that accepts unauthenticated requests. For OpenRouter, use `https://openrouter.ai/api/v1/chat/completions` and enter your OpenRouter API key. The API base URL also works.
+
+```env
+CUSTOM_AI_URL=http://localhost:11434/v1/chat/completions
+CUSTOM_AI_API_KEY=
+```
+
+In your Tailrmade **AI** node, choose **Custom** and enter the server's model ID.
+
 ## Config directory
 
 | OS      | Path                                         |
