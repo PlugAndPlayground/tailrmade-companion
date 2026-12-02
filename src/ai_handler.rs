@@ -5,13 +5,16 @@ use axum::{
     Json,
 };
 use futures_util::StreamExt;
-use reqwest::Client;
+use reqwest::{Client, RequestBuilder};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     io,
-    sync::atomic::{AtomicU64, Ordering},
-    time::Instant,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        LazyLock,
+    },
+    time::{Duration, Instant},
 };
 use tracing::{error, info, warn};
 
@@ -20,6 +23,13 @@ const DEEPSEEK_URL: &str = "https://api.deepseek.com/anthropic/v1/messages";
 const OPENAI_URL: &str = "https://api.openai.com/v1/responses";
 const KIMI_URL: &str = "https://api.moonshot.ai/v1/chat/completions";
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
+static CUSTOM_AI_CLIENT: LazyLock<Result<Client, reqwest::Error>> = LazyLock::new(|| {
+    Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(300))
+        .build()
+});
 
 #[derive(Deserialize)]
 pub struct AIRequest {
@@ -112,7 +122,7 @@ fn openai_usage(body: &Value) -> TokenUsage {
     }
 }
 
-fn kimi_usage(body: &Value) -> TokenUsage {
+fn chat_completions_usage(body: &Value) -> TokenUsage {
     let usage = body.get("usage").unwrap_or(&Value::Null);
     let cache_read = json_u64(usage, "cached_tokens");
     TokenUsage {
@@ -200,30 +210,42 @@ async fn bearer_provider(
     usage: fn(&Value) -> TokenUsage,
 ) -> Response<Body> {
     let request_id = next_request_id();
-    let started = Instant::now();
-    let model = model(&payload).to_owned();
-    info!(request_id, provider, model, "AI request received");
     let key = match api_key(key_name, request_id, provider) {
         Ok(key) => key,
         Err(response) => return *response,
     };
-    let response = match Client::new()
-        .post(url)
-        .bearer_auth(key)
-        .json(&payload)
-        .send()
-        .await
-    {
+    let request = Client::new().post(url).bearer_auth(key);
+    send_bearer_request(payload, request, request_id, provider, usage).await
+}
+
+async fn send_bearer_request(
+    payload: Value,
+    request: RequestBuilder,
+    request_id: u64,
+    provider: &str,
+    usage: fn(&Value) -> TokenUsage,
+) -> Response<Body> {
+    let started = Instant::now();
+    let model = model(&payload);
+    info!(request_id, provider, model, "AI request received");
+    let response = match request.json(&payload).send().await {
         Ok(response) => response,
         Err(error) => return upstream_error(error, request_id, provider),
     };
     let status = response.status();
+    if provider == "custom" && status.is_redirection() {
+        return (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "error": "The custom AI endpoint redirected the request. Configure its final URL in Companion Settings." })),
+        )
+            .into_response();
+    }
     let body = response
         .json::<Value>()
         .await
         .unwrap_or_else(|error| json!({ "error": error.to_string() }));
     if status.is_success() {
-        log_completed(request_id, provider, &model, status, started, usage(&body));
+        log_completed(request_id, provider, model, status, started, usage(&body));
     } else {
         warn!(
             request_id,
@@ -361,6 +383,7 @@ pub async fn request(Json(request): Json<AIRequest>) -> Response<Body> {
         "gemini" => gemini(Json(request.body)).await,
         "openai" => openai(Json(request.body)).await,
         "kimi" => kimi(Json(request.body)).await,
+        "custom" => custom(request.body).await,
         _ => (
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": "Unsupported AI provider" })),
@@ -559,7 +582,62 @@ pub async fn openai(Json(payload): Json<Value>) -> Response<Body> {
 }
 
 pub async fn kimi(Json(payload): Json<Value>) -> Response<Body> {
-    bearer_provider(payload, "kimi", KIMI_URL, "MOONSHOT_API_KEY", kimi_usage).await
+    bearer_provider(
+        payload,
+        "kimi",
+        KIMI_URL,
+        "MOONSHOT_API_KEY",
+        chat_completions_usage,
+    )
+    .await
+}
+
+async fn custom(mut payload: Value) -> Response<Body> {
+    if !payload
+        .get("model")
+        .and_then(Value::as_str)
+        .is_some_and(|model| !model.trim().is_empty())
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Enter the model name for Custom AI." })),
+        )
+            .into_response();
+    }
+    let (url, key) = match crate::custom_ai::endpoint() {
+        Ok(endpoint) => endpoint,
+        Err(error) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": error })),
+            )
+                .into_response()
+        }
+    };
+    let client = match CUSTOM_AI_CLIENT.as_ref() {
+        Ok(client) => client,
+        Err(_) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "Could not initialize the Custom AI client." })),
+            )
+                .into_response()
+        }
+    };
+    payload["stream"] = json!(false);
+    let request = client.post(url);
+    let request = match key {
+        Some(key) => request.bearer_auth(key),
+        None => request,
+    };
+    send_bearer_request(
+        payload,
+        request,
+        next_request_id(),
+        "custom",
+        chat_completions_usage,
+    )
+    .await
 }
 
 fn collect_stream_usage(buffer: &mut String, usage: &mut TokenUsage) {
@@ -632,7 +710,7 @@ mod tests {
         }));
         assert_eq!(openai.total(), 125);
 
-        let kimi = kimi_usage(&json!({
+        let kimi = chat_completions_usage(&json!({
             "usage": {
                 "prompt_tokens": 100,
                 "completion_tokens": 25,

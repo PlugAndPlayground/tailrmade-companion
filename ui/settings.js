@@ -111,8 +111,27 @@ function renderStatus(state) {
   }
 }
 
+let savedCustomAiUrl = "";
+function renderCustomAi({ url, hasKey, managedByEnv }) {
+  const urlInput = $("custom-ai-url");
+  if (urlInput.value === savedCustomAiUrl || managedByEnv) {
+    urlInput.value = url || "";
+  }
+  savedCustomAiUrl = url || "";
+  urlInput.disabled = managedByEnv;
+  const keyInput = $("custom-ai-key");
+  keyInput.disabled = managedByEnv;
+  keyInput.placeholder = hasKey ? "Key saved" : "Optional";
+  $("custom-ai-save").disabled = managedByEnv;
+  $("custom-ai-remove-key").hidden = !hasKey || managedByEnv;
+  $("custom-ai-status").textContent = managedByEnv
+    ? "Configured through CUSTOM_AI_URL."
+    : "Leave the URL empty to disable Custom AI.";
+}
+
 async function load() {
   const state = await call("get_settings");
+  renderCustomAi(state.customAi);
   $("version").textContent = `Version ${state.version}`;
   renderStatus(state);
   $("restart-banner").hidden = !state.restartNeeded;
@@ -169,6 +188,23 @@ $("add-custom").addEventListener("submit", async (event) => {
   $("custom-name").value = "";
   $("custom-value").value = "";
   load();
+});
+
+$("custom-ai-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const urlInput = $("custom-ai-url");
+  const keyInput = $("custom-ai-key");
+  const url = urlInput.value;
+  const apiKey = keyInput.value;
+  await call("save_custom_ai", { url, apiKey }, "Custom AI settings saved");
+  if (keyInput.value === apiKey) keyInput.value = "";
+  savedCustomAiUrl = url;
+  await load();
+});
+
+$("custom-ai-remove-key").addEventListener("click", async () => {
+  await call("remove_custom_ai_key", {}, "Custom AI key removed");
+  await load();
 });
 
 $("port-form").addEventListener("submit", async (event) => {

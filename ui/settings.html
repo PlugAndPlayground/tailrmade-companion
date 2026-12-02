@@ -44,6 +44,26 @@
   </section>
 
   <section>
+    <h2>Custom AI endpoint</h2>
+    <p class="muted">Enter an OpenAI-compatible API URL, then choose Custom in your Tailrmade AI node.</p>
+    <form id="custom-ai-form">
+      <div class="row">
+        <label for="custom-ai-url">API URL</label>
+        <input id="custom-ai-url" type="url" maxlength="1024" placeholder="http://localhost:11434/v1" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="row">
+        <label for="custom-ai-key">API key</label>
+        <input id="custom-ai-key" type="password" placeholder="Optional" autocomplete="off">
+      </div>
+      <div class="row">
+        <button id="custom-ai-save" type="submit">Save</button>
+        <button id="custom-ai-remove-key" type="button" class="danger" hidden>Remove key</button>
+        <span class="muted" id="custom-ai-status"></span>
+      </div>
+    </form>
+  </section>
+
+  <section>
     <h2>General</h2>
     <label class="check">
       <input type="checkbox" id="autostart">

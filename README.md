@@ -49,6 +49,17 @@ Lookup order for a key:
 
 `$TM_KEY{NAME}` never reads arbitrary environment variables such as `HOME`.
 
+## Custom AI endpoint
+
+Open **Settings → Custom AI endpoint**, enter an OpenAI-compatible API URL, and save. Use `http://localhost:11434/v1` for Ollama or `https://openrouter.ai/api/v1` for OpenRouter. Add a bearer API key if the endpoint requires one. In your Tailrmade AI node, choose **Custom** and enter the server's model ID.
+
+Headless setups can configure the same endpoint in `.env` or the process environment. These values take priority over the tray settings. Keep `CUSTOM_AI_URL` and `CUSTOM_AI_API_KEY` together in the same source. The full `/chat/completions` URL is also accepted.
+
+```env
+CUSTOM_AI_URL=http://localhost:11434/v1/chat/completions
+CUSTOM_AI_API_KEY=
+```
+
 ## Config directory
 
 | OS      | Path                                         |

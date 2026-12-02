@@ -19,6 +19,9 @@ use std::{
 };
 
 const KEYCHAIN_SERVICE: &str = "app.tailrmade.companion";
+const CUSTOM_AI_KEY_PREFIX: &str = "custom-ai:";
+pub const CUSTOM_AI_URL: &str = "CUSTOM_AI_URL";
+pub const CUSTOM_AI_API_KEY: &str = "CUSTOM_AI_API_KEY";
 
 pub struct KnownKey {
     pub name: &'static str,
@@ -162,6 +165,9 @@ pub fn is_known(name: &str) -> bool {
 }
 
 pub fn lookup(name: &str) -> Option<(String, Source)> {
+    if name == CUSTOM_AI_API_KEY || name.starts_with(CUSTOM_AI_KEY_PREFIX) {
+        return None;
+    }
     if is_known(name) {
         if let Ok(value) = std::env::var(name) {
             if !value.trim().is_empty() {
@@ -189,6 +195,26 @@ pub fn get(name: &str) -> Option<String> {
     lookup(name).map(|(value, _)| value)
 }
 
+pub fn custom_ai_env_file() -> Option<(String, Option<String>)> {
+    store().read().unwrap().env_files.iter().find_map(|file| {
+        let url = file.values.get(CUSTOM_AI_URL)?.clone();
+        let key = file.values.get(CUSTOM_AI_API_KEY).cloned();
+        Some((url, key))
+    })
+}
+
+pub fn custom_ai_key(url: &str) -> Option<String> {
+    keychain_get(&format!("{CUSTOM_AI_KEY_PREFIX}{url}"))
+}
+
+pub fn set_custom_ai_key(url: &str, value: &str) -> Result<(), String> {
+    set_keychain(&format!("{CUSTOM_AI_KEY_PREFIX}{url}"), value)
+}
+
+pub fn delete_custom_ai_key(url: &str) -> Result<(), String> {
+    delete(&format!("{CUSTOM_AI_KEY_PREFIX}{url}"))
+}
+
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
@@ -198,9 +224,16 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 pub fn set(name: &str, value: &str) -> Result<(), String> {
+    if name == CUSTOM_AI_API_KEY {
+        return Err("Set this key in Custom AI endpoint settings".into());
+    }
     if !valid_name(name) {
         return Err("Key names may only use A-Z, 0-9 and _".into());
     }
+    set_keychain(name, value)
+}
+
+fn set_keychain(name: &str, value: &str) -> Result<(), String> {
     let value = value.trim();
     if value.is_empty() {
         return Err("Value is empty".into());
