@@ -2,7 +2,6 @@
 
 mod ai_handler;
 mod config;
-mod custom_ai;
 mod desktop;
 mod frontend_handler;
 mod logging;

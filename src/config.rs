@@ -24,7 +24,6 @@ const CONFIG_FILE: &str = "config.json";
 pub struct Config {
     /// Port override; `None` means the default port.
     pub port: Option<u16>,
-    pub custom_ai_url: Option<String>,
     /// Names of custom keys saved through the settings window, so they can be
     /// listed again (the keychain cannot enumerate entries).
     pub custom_key_names: Vec<String>,

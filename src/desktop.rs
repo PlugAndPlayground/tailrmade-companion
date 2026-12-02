@@ -1,6 +1,6 @@
 //! Desktop shell: tray icon, settings window, autostart and updates.
 
-use crate::{config, custom_ai, frontend_handler, logging, secrets, server};
+use crate::{config, frontend_handler, logging, secrets, server};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{
@@ -48,8 +48,6 @@ pub fn run() {
             get_settings,
             save_key,
             remove_key,
-            save_custom_ai,
-            remove_custom_ai_key,
             set_port,
             set_autostart,
             open_config_dir,
@@ -113,10 +111,9 @@ fn updater_pubkey() -> Option<&'static str> {
 }
 
 fn any_key_configured() -> bool {
-    custom_ai::is_configured()
-        || secrets::KNOWN_KEYS
-            .iter()
-            .any(|key| secrets::lookup(key.name).is_some())
+    secrets::KNOWN_KEYS
+        .iter()
+        .any(|key| secrets::lookup(key.name).is_some())
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
@@ -290,7 +287,6 @@ struct SettingsState {
     updater_enabled: bool,
     keychain_error: Option<String>,
     keys: Vec<KeyInfo>,
-    custom_ai: custom_ai::Settings,
 }
 
 fn key_info(name: &str, label: Option<&str>, known: bool) -> KeyInfo {
@@ -312,7 +308,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 
 #[tauri::command]
 async fn get_settings(app: AppHandle) -> Result<SettingsState, String> {
-    let (keys, custom_ai) = blocking(|| {
+    let keys = blocking(|| {
         secrets::reload();
         let mut keys: Vec<KeyInfo> = secrets::KNOWN_KEYS
             .iter()
@@ -323,7 +319,7 @@ async fn get_settings(app: AppHandle) -> Result<SettingsState, String> {
                 keys.push(key_info(&name, None, false));
             }
         }
-        (keys, custom_ai::settings())
+        keys
     })
     .await?;
 
@@ -354,18 +350,7 @@ async fn get_settings(app: AppHandle) -> Result<SettingsState, String> {
         updater_enabled: updater_pubkey().is_some(),
         keychain_error: secrets::keychain_error(),
         keys,
-        custom_ai,
     })
-}
-
-#[tauri::command]
-async fn save_custom_ai(url: String, api_key: String) -> Result<(), String> {
-    blocking(move || custom_ai::save(&url, &api_key)).await?
-}
-
-#[tauri::command]
-async fn remove_custom_ai_key() -> Result<(), String> {
-    blocking(custom_ai::remove_key).await?
 }
 
 #[tauri::command]
