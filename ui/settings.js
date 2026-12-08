@@ -111,8 +111,33 @@ function renderStatus(state) {
   }
 }
 
+let savedCustomAiUrl = "";
+let savedCustomAiHasKey = false;
+let customAiSaving = false;
+
+function renderCustomAiKey() {
+  const hasKey = savedCustomAiHasKey && $("custom-ai-url").value === savedCustomAiUrl;
+  $("custom-ai-key").placeholder = hasKey ? "Key saved" : "Optional";
+  $("custom-ai-remove-key").hidden = !hasKey;
+}
+
+function renderCustomAi({ url, hasKey, usesEnvFile }) {
+  const urlInput = $("custom-ai-url");
+  if (urlInput.value === savedCustomAiUrl) {
+    urlInput.value = url || "";
+  }
+  savedCustomAiUrl = url || "";
+  savedCustomAiHasKey = hasKey;
+  renderCustomAiKey();
+  $("custom-ai-save").disabled = customAiSaving;
+  $("custom-ai-status").textContent = usesEnvFile
+    ? "Using the endpoint from .env. Saving an API URL here overrides it."
+    : "Clear the API URL and save to remove the endpoint from Settings.";
+}
+
 async function load() {
   const state = await call("get_settings");
+  renderCustomAi(state.customAi);
   $("version").textContent = `Version ${state.version}`;
   renderStatus(state);
   $("restart-banner").hidden = !state.restartNeeded;
@@ -169,6 +194,44 @@ $("add-custom").addEventListener("submit", async (event) => {
   $("custom-name").value = "";
   $("custom-value").value = "";
   load();
+});
+
+async function updateCustomAi(change) {
+  if (customAiSaving) return;
+  customAiSaving = true;
+  const save = $("custom-ai-save");
+  const remove = $("custom-ai-remove-key");
+  save.disabled = true;
+  remove.disabled = true;
+  try {
+    await change();
+    await load();
+  } catch {
+    // call() displays the error.
+  } finally {
+    customAiSaving = false;
+    save.disabled = false;
+    remove.disabled = false;
+  }
+}
+
+$("custom-ai-url").addEventListener("input", renderCustomAiKey);
+
+$("custom-ai-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const urlInput = $("custom-ai-url");
+  const keyInput = $("custom-ai-key");
+  const url = urlInput.value;
+  const apiKey = keyInput.value;
+  return updateCustomAi(async () => {
+    await call("save_custom_ai", { url, apiKey }, "Custom AI settings saved");
+    if (keyInput.value === apiKey) keyInput.value = "";
+    savedCustomAiUrl = url;
+  });
+});
+
+$("custom-ai-remove-key").addEventListener("click", () => {
+  return updateCustomAi(() => call("remove_custom_ai_key", {}, "Custom AI key removed"));
 });
 
 $("port-form").addEventListener("submit", async (event) => {

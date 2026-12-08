@@ -24,6 +24,8 @@ const CONFIG_FILE: &str = "config.json";
 pub struct Config {
     /// Port override; `None` means the default port.
     pub port: Option<u16>,
+    /// Custom AI URL saved through Settings. Its key lives in the keychain.
+    pub custom_ai_url: Option<String>,
     /// Names of custom keys saved through the settings window, so they can be
     /// listed again (the keychain cannot enumerate entries).
     pub custom_key_names: Vec<String>,
@@ -95,7 +97,9 @@ pub fn init() {
 # OPENAI_API_KEY=\n\
 # GEMINI_API_KEY=\n\
 # DEEPSEEK_API_KEY=\n\
-# MOONSHOT_API_KEY=\n";
+# MOONSHOT_API_KEY=\n\
+# CUSTOM_AI_URL=http://localhost:11434/v1/chat/completions\n\
+# CUSTOM_AI_API_KEY=\n";
         if write_private(&env_path, template).is_ok() {
             tracing::info!(path = %env_path.display(), "Created .env template");
         }

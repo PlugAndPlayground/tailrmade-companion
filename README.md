@@ -49,6 +49,23 @@ Lookup order for a key:
 
 `$TM_KEY{NAME}` never reads arbitrary environment variables such as `HOME`.
 
+## Custom AI endpoint
+
+Open **Settings** from the Companion tray menu. Under **Custom AI endpoint**,
+enter an OpenAI-compatible API URL and click **Save**. Use
+`http://localhost:11434/v1` for local Ollama or
+`https://openrouter.ai/api/v1` for OpenRouter. A full Chat Completions URL works
+too. Enter an API key if the endpoint requires one. The Companion stores it
+in the system keychain for that endpoint. To replace it, enter a new key and
+save. To delete it, click **Remove key**. Changes apply immediately.
+
+In your Tailrmade **AI** node, choose **Custom** and enter the server's model ID.
+
+For file-based setups, set `CUSTOM_AI_URL` and the optional
+`CUSTOM_AI_API_KEY` together in the same `.env` file, then restart the
+Companion. Settings take precedence. Clear the URL in Settings and save to
+return to the file-based configuration.
+
 ## Config directory
 
 | OS      | Path                                         |
@@ -57,8 +74,8 @@ Lookup order for a key:
 | Windows | `%APPDATA%\Tailrmade`                         |
 | Linux   | `~/.config/tailrmade`                         |
 
-It holds `config.json` (port, custom key names) and a `.env` template for
-setups without a keychain. Override it with `TM_CONFIG_DIR`.
+It holds `config.json` (port, custom key names, and the Custom AI URL) and a
+`.env` template for setups without a keychain. Override it with `TM_CONFIG_DIR`.
 
 ## Options
 
