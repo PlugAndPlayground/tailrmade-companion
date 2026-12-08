@@ -111,7 +111,7 @@ section {
 .row input { flex: 1; min-width: 0; }
 .row label { color: var(--muted); }
 
-input[type=password], input[type=number], input:not([type]) {
+input[type=password], input[type=number], input[type=url], input:not([type]) {
   font: inherit;
   color: var(--text);
   background: var(--bg);

@@ -5,7 +5,7 @@ use axum::{
     Json,
 };
 use futures_util::StreamExt;
-use reqwest::{Client, RequestBuilder, Url};
+use reqwest::{Client, RequestBuilder};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -236,7 +236,7 @@ async fn send_bearer_request(
     if provider == "custom" && status.is_redirection() {
         return (
             StatusCode::BAD_GATEWAY,
-            Json(json!({ "error": "The custom AI endpoint redirected the request. Set CUSTOM_AI_URL to the final URL in .env." })),
+            Json(json!({ "error": "The custom AI endpoint redirected the request. Enter the final URL in Companion Settings or in .env." })),
         )
             .into_response();
     }
@@ -592,27 +592,6 @@ pub async fn kimi(Json(payload): Json<Value>) -> Response<Body> {
     .await
 }
 
-fn custom_ai_url(value: &str) -> Option<Url> {
-    let mut url = Url::parse(value.trim()).ok()?;
-    if !matches!(url.scheme(), "http" | "https")
-        || url.host().is_none()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return None;
-    }
-    let path = url.path().trim_end_matches('/');
-    let path = if path.ends_with("/chat/completions") {
-        path.to_owned()
-    } else {
-        format!("{path}/chat/completions")
-    };
-    url.set_path(&path);
-    Some(url)
-}
-
 async fn custom(mut payload: Value) -> Response<Body> {
     if !payload
         .get("model")
@@ -625,14 +604,22 @@ async fn custom(mut payload: Value) -> Response<Body> {
         )
             .into_response();
     }
-    let Some((url, key)) = crate::secrets::custom_ai_config()
-        .and_then(|(url, key)| custom_ai_url(&url).map(|url| (url, key)))
-    else {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({ "error": "Set CUSTOM_AI_URL in the Companion's .env file to a valid HTTP or HTTPS Chat Completions URL." })),
-        )
-            .into_response();
+    let (url, key) = match tokio::task::spawn_blocking(crate::custom_ai::endpoint).await {
+        Ok(Ok(endpoint)) => endpoint,
+        Ok(Err(error)) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": error })),
+            )
+                .into_response();
+        }
+        Err(_) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "Could not load the Custom AI endpoint." })),
+            )
+                .into_response();
+        }
     };
     let client = match CUSTOM_AI_CLIENT.as_ref() {
         Ok(client) => client,
@@ -683,38 +670,6 @@ fn collect_stream_usage(buffer: &mut String, usage: &mut TokenUsage) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn accepts_custom_api_base_urls_and_full_completion_urls() {
-        for url in [
-            "http://localhost:11434/v1",
-            "http://localhost:11434/v1/",
-            "http://localhost:11434/v1/chat/completions",
-        ] {
-            assert_eq!(
-                custom_ai_url(url).unwrap().as_str(),
-                "http://localhost:11434/v1/chat/completions"
-            );
-        }
-        assert_eq!(
-            custom_ai_url("https://openrouter.ai/api/v1")
-                .unwrap()
-                .as_str(),
-            "https://openrouter.ai/api/v1/chat/completions"
-        );
-    }
-
-    #[test]
-    fn rejects_invalid_custom_api_urls_and_embedded_credentials() {
-        for url in [
-            "localhost:11434/v1",
-            "file:///chat/completions",
-            "https://user:password@example.com/v1",
-            "https://example.com/v1?key=test",
-        ] {
-            assert!(custom_ai_url(url).is_none(), "{url}");
-        }
-    }
 
     #[test]
     fn extracts_anthropic_token_usage() {
